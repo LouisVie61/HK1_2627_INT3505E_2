@@ -1,0 +1,62 @@
+name: ci-cd
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}:${{ github.sha }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-dev.txt
+        working-directory: Lec10/Lab1
+      - run: pytest -q
+        working-directory: Lec10/Lab1
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: Lec10/Lab1
+          file: Lec10/Lab1/Dockerfile
+          push: true
+          tags: ${{ env.IMAGE }}
+
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: appleboy/ssh-action@v1.2.2
+        with:
+          host: ${{ secrets.PROD_HOST }}
+          username: ${{ secrets.PROD_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          script: |
+            mkdir -p ~/flask-api
+            curl --fail --silent --show-error \
+              -H 'Accept: application/vnd.github.raw' \
+              -o ~/flask-api/deploy.sh \
+              https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/Lec10/Lab1/deploy.sh
+            chmod +x ~/flask-api/deploy.sh
+            IMAGE='${{ env.IMAGE }}' ~/flask-api/deploy.sh
