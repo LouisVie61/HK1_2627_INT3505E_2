@@ -1,0 +1,14 @@
+groups:
+  - name: flask-api-alerts
+    rules:
+      - alert: FlaskApiHighErrorRate
+        expr: |
+          sum(rate(flask_http_request_total{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(flask_http_request_total[5m])), 1) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          service: flask-api
+        annotations:
+          summary: Flask API error rate is above 5%
+          description: More than 5% of Flask API requests returned 5xx for five minutes.
